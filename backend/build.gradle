@@ -1,0 +1,69 @@
+// 프로젝트에 필요한 플러그인 설정
+plugins {
+    // Java 컴파일 및 빌드 기능 제공
+    id 'java'
+
+    // WAR 파일 생성 및 외부 Tomcat 배포 지원
+    id 'war'
+
+    // Spring Boot 애플리케이션 실행 및 빌드 지원
+    id 'org.springframework.boot' version '4.1.2'
+
+    // Spring Boot와 호환되는 라이브러리 버전 관리
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+// 프로젝트 기본 정보 설정
+group = 'kim.boot'
+version = '0.0.1-SNAPSHOT'
+description = 'ayfinal'
+
+// Java 버전 설정
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+// 컴파일 시 필요한 어노테이션 프로세서 설정
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+// 라이브러리를 다운로드할 저장소 설정
+repositories {
+    mavenCentral()
+}
+
+// 프로젝트에서 사용하는 라이브러리 설정
+dependencies {
+
+    // Spring MVC 및 REST API 구현
+    // Controller, HTTP 요청·응답, JSON 변환 기능 제공
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+
+    // Spring Data JPA 및 Hibernate 사용
+    // Entity 매핑, JpaRepository, Query Method, 트랜잭션 처리
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+
+    // Oracle DB 연결을 위한 JDBC 드라이버
+    // 애플리케이션 실행 시 사용
+    runtimeOnly 'com.oracle.database.jdbc:ojdbc11'
+
+    // Lombok 어노테이션 사용
+    // Getter, Setter, 생성자 등의 코드 자동 생성
+    compileOnly 'org.projectlombok:lombok'
+
+    // 컴파일 시 Lombok 어노테이션 처리
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // 내장 Tomcat 실행 및 외부 Tomcat WAR 배포 지원
+    providedRuntime 'org.springframework.boot:spring-boot-starter-tomcat-runtime'
+}
+
+// Java 소스 코드의 문자 인코딩을 UTF-8로 설정
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

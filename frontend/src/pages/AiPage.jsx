@@ -5,7 +5,7 @@ const suggestions = [
   '상품 목록을 보여줘.',
   'Lot 목록을 보여줘.',
   '현재 가용 재고를 알려줘.',
-  '출고 목록을 보여줘.',
+  '재고 이동 내역을 알려줘.',
 ]
 
 function AiPage({ business }) {
@@ -54,15 +54,13 @@ function AiPage({ business }) {
 
       if (requestVersion.current !== currentVersion) return
 
-      setMessages((current) => [
-        ...current,
+      setMessages([
         {
           question: response.data.question,
           answer: response.data.answer,
           action: response.data.action,
         },
       ])
-
       setQuestion('')
     } catch (requestError) {
       if (requestVersion.current === currentVersion) {
@@ -80,6 +78,19 @@ function AiPage({ business }) {
       setQuestion(suggestion)
       setError('')
     }
+  }
+
+  const changeQuestion = (event) => {
+    const value = event.target.value
+
+    if (value.length > 500) {
+      setQuestion(value.slice(0, 500))
+      setError('질문은 500자를 초과할 수 없습니다.')
+      return
+    }
+
+    setQuestion(value)
+    setError('')
   }
 
   return (
@@ -122,11 +133,10 @@ function AiPage({ business }) {
                 id="ai-question"
                 className="form-control"
                 rows="4"
-                maxLength="500"
                 value={question}
                 disabled={loading}
                 placeholder="상품, Lot, 재고 또는 출고 업무를 질문해 주세요."
-                onChange={(event) => setQuestion(event.target.value)}
+                onChange={changeQuestion}
             />
 
             <div className="ai-form-footer">

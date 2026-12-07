@@ -4,6 +4,11 @@ import json
 from action_service import ACTION_SCHEMA, ACTION_DESCRIPTIONS
 
 
+# Ollama 응답 형식 오류를 사용자 입력 오류와 구분
+class OllamaResponseError(Exception):
+    pass
+
+
 # Ollama API 주소
 OLLAMA_URL = "http://localhost:11434/api/chat"
 
@@ -36,11 +41,18 @@ def generate_response(prompt: str) -> str:
     # HTTP 오류 확인
     response.raise_for_status()
 
-    # JSON 응답 추출
-    result = response.json()
+    try:
+        # JSON 응답 및 AI 답변 구조 검증
+        result = response.json()
+        content = result["message"]["content"]
+
+        if not isinstance(content, str) or not content.strip():
+            raise OllamaResponseError
+    except (ValueError, KeyError, TypeError) as error:
+        raise OllamaResponseError from error
 
     # AI 답변 반환
-    return result["message"]["content"]
+    return content
 
 
 # 사용자 질문을 분석하여 Action 선택
@@ -67,6 +79,16 @@ def analyze_action(question: str) -> dict:
 9. 질문에 없는 숫자를 shipment_id로 추측하지 마세요.
 10. 사업자 ID는 분석하거나 결정하지 마세요.
 11. 설명이나 다른 문장을 추가하지 말고 JSON으로만 응답하세요.
+12. GET_SHIPMENT는 특정 출고의 상태 필드를 포함한 상세 정보를 단순 조회하는 Action입니다.
+13. VALIDATE_SHIPMENT는 특정 출고가 업무 규칙상 실제로 출고 가능한지 사전 검증하는 Action입니다.
+14. 질문에 '상태'라는 단어가 있어도 출고 가능 여부, 출고할 수 있는지, 출고해도 되는지 또는 검증 통과 여부를 묻는 의도라면 GET_SHIPMENT가 아니라 VALIDATE_SHIPMENT를 선택하세요.
+15. 다음 의도 구분 예시를 따르세요.
+    - "출고 번호 40003의 정보를 알려줘." -> GET_SHIPMENT
+    - "출고 번호 40003의 상태를 알려줘." -> GET_SHIPMENT
+    - "출고 번호 40003의 품목을 알려줘." -> GET_SHIPMENT_ITEMS
+    - "출고 번호 40003은 출고 가능한 상태야?" -> VALIDATE_SHIPMENT
+    - "출고 번호 12345를 출고해도 돼?" -> VALIDATE_SHIPMENT
+16. 예시에 있는 출고 ID는 분류 예시일 뿐이며, 실제 shipment_id는 사용자 질문에서 추출하세요.
 """
 
     # Ollama API에 Action 분석 요청
@@ -96,14 +118,42 @@ def analyze_action(question: str) -> dict:
     # HTTP 오류 확인
     response.raise_for_status()
 
-    # Ollama 응답 추출
-    result = response.json()
+    try:
+        # Ollama 응답 및 Action JSON 구조 추출
+        result = response.json()
+        content = result["message"]["content"]
+        action_data = json.loads(content)
 
-    # AI가 생성한 JSON 문자열 추출
-    content = result["message"]["content"]
+        if not isinstance(action_data, dict):
+            raise OllamaResponseError
 
-    # JSON 문자열을 Python 딕셔너리로 변환
-    action_data = json.loads(content)
+        if set(action_data.keys()) != {
+            "supported",
+            "action",
+            "shipment_id"
+        }:
+            raise OllamaResponseError
+
+        supported = action_data["supported"]
+        action = action_data["action"]
+        shipment_id = action_data["shipment_id"]
+
+        if not isinstance(supported, bool):
+            raise OllamaResponseError
+
+        if action is not None and action not in ACTION_DESCRIPTIONS:
+            raise OllamaResponseError
+
+        if (
+                shipment_id is not None
+                and (
+                    isinstance(shipment_id, bool)
+                    or not isinstance(shipment_id, int)
+                )
+        ):
+            raise OllamaResponseError
+    except (ValueError, KeyError, TypeError) as error:
+        raise OllamaResponseError from error
 
     # Action 분석 결과 반환
     return action_data

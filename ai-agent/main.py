@@ -1,8 +1,10 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from requests import HTTPError, RequestException
 
 from action_service import process_question
+from ollama_service import OllamaResponseError
 
 
 # 배합사료 공급제한·출고검증 AI Agent 생성
@@ -72,11 +74,48 @@ def chat(request: ChatRequest):
         # AI Agent 통합 서비스 호출
         result = process_question(business_id, question)
 
+    # Ollama 응답 형식 오류를 안전한 HTTP 502로 변환
+    except OllamaResponseError as error:
+        raise HTTPException(
+            status_code=502,
+            detail="AI 응답 형식이 올바르지 않습니다."
+        ) from error
+
     # 잘못된 사용자 입력을 HTTP 400으로 변환
     except ValueError as error:
         raise HTTPException(
             status_code=400,
             detail=str(error)
+        ) from error
+
+    # Spring Boot가 반환한 안전한 업무 오류는 상태 코드와 메시지를 유지
+    except HTTPError as error:
+        response = error.response
+
+        if response is not None and 400 <= response.status_code < 500:
+            try:
+                message = response.json().get(
+                    "message",
+                    "업무 데이터를 조회할 수 없습니다."
+                )
+            except ValueError:
+                message = "업무 데이터를 조회할 수 없습니다."
+
+            raise HTTPException(
+                status_code=response.status_code,
+                detail=message
+            ) from error
+
+        raise HTTPException(
+            status_code=502,
+            detail="업무 데이터 서버 응답이 올바르지 않습니다."
+        ) from error
+
+    # Ollama 또는 Spring Boot 통신 오류의 내부 정보를 노출하지 않음
+    except RequestException as error:
+        raise HTTPException(
+            status_code=502,
+            detail="AI 업무 지원 서비스에 연결할 수 없습니다."
         ) from error
 
     # AI 분석 및 조회 결과 반환

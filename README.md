@@ -286,6 +286,57 @@ LLM이 임의의 API나 SQL을 실행하지 못하도록 실행 가능한 기능
 
 사용자의 질문은 Ollama가 분석하지만 실제 데이터 조회 및 검증은 Python에서 허용된 Action인지 확인한 후 Spring Boot REST API를 호출하여 수행합니다.
 
+### 6.7.1 Python Renderer 기반 답변 생성
+
+기존에는 Ollama가 사용자의 질문을 분석하고 조회 결과를 다시 자연어로 변환하는 방식으로 질문당 두 번 호출되었습니다.
+
+최종 구현에서는 Ollama를 질문당 한 번만 호출하여 Action과 필요한 파라미터를 선택하도록 개선했습니다.
+
+실제 답변은 Python Renderer가 Spring Boot REST API의 응답 데이터를 기반으로 생성합니다.
+
+```text
+사용자 자연어 질문
+        ↓
+React
+        ↓
+Python FastAPI AI Agent
+        ↓
+Ollama gemma3:4b
+질문 분석 및 Action 선택
+        ↓
+Python Action 유효성 검증
+        ↓
+Spring Boot REST API
+        ↓
+Oracle Database 조회 및 업무 검증
+        ↓
+Spring Boot REST API 응답
+        ↓
+Python Renderer
+실제 응답 데이터 기반 답변 생성
+        ↓
+React 화면 표시
+```
+
+이를 통해 다음과 같은 개선을 적용했습니다.
+
+- Ollama 호출 횟수 감소
+- 실제 API 응답 데이터 기반 답변 생성
+- LLM의 데이터 재해석으로 발생할 수 있는 상품 코드, Lot ID, 재고 수량 혼동 가능성 감소
+- 기존 Spring Boot 업무 로직 재사용
+- AI 기능과 업무 검증 기능의 역할 분리
+
+### 6.7.2 AI 응답 검증 및 오류 처리
+
+- Ollama JSON Schema 기반 응답 구조 제한
+- Action 및 응답 자료형 유효성 검증
+- 허용된 8개 Action만 실행
+- 비정상 Ollama 응답에 대한 HTTP 502 오류 처리
+- Spring Boot API 오류 응답 처리
+- FastAPI detail 오류 메시지 전달
+- Spring Boot와 Python AI Agent 연결 실패 메시지 구분
+- Action 분석, Spring API 호출, 답변 생성 단계별 로그 기록
+
 ### 6.8 사업자 범위 보호
 
 사업자는 AI가 임의로 결정하지 않습니다.
@@ -394,6 +445,12 @@ localhost:11434
 ```
 
 ### 8.4 Python AI Agent 실행
+
+최초 실행 시 Python 가상환경을 생성합니다.
+
+```powershell
+python -m venv .\ai-agent\venv
+```
 
 가상환경을 활성화합니다.
 
@@ -518,3 +575,56 @@ AI 기능에서도 실행 가능한 작업의 범위를 명확하게 제한하�
 ```
 
 AI 수요 예측 실행, 로그인·인증, 발주, 입고, 농가 관리 등은 본 담당 개발 범위에서 제외했습니다.
+
+---
+
+## 11. AI Agent 최종 개선 및 검증 결과
+
+### 11.1 추천 질문
+
+사용자가 자주 사용하는 조회 기능을 추천 질문으로 제공합니다.
+
+- 상품 목록을 보여줘.
+- Lot 목록을 보여줘.
+- 현재 가용 재고를 알려줘.
+- 재고 이동 내역을 알려줘.
+
+추천 질문을 선택하면 입력창에 질문이 설정되며, 사용자가 전송 버튼을 눌러 요청을 실행합니다.
+
+### 11.2 사용자 입력 및 화면 개선
+
+- 질문 입력 최대 500자 제한
+- 500자 초과 입력 시 오류 메시지 표시
+- 빈 질문 입력 검증
+- 업무 범위 외 질문 차단
+- 최신 질문과 답변만 화면에 표시
+
+### 11.3 최종 AI Action 시연 검증
+
+2026-12-07 최종 AI Agent 시연 기준입니다.
+
+| Action | 결과 |
+| --- | --- |
+| GET_PRODUCTS | PASS |
+| GET_LOTS | PASS |
+| GET_STOCK_BALANCES | PASS |
+| GET_STOCK_MOVEMENTS | PASS |
+| GET_SHIPMENTS | PASS |
+| GET_SHIPMENT | PASS |
+| GET_SHIPMENT_ITEMS | PASS |
+| VALIDATE_SHIPMENT | PASS |
+
+AI Action 시연 결과: **8/8 PASS**
+
+### 11.4 추가 검증
+
+| 검증 항목 | 결과 |
+| --- | --- |
+| 빈 질문 입력 검증 | PASS |
+| 500자 입력 검증 | PASS |
+| 501자 초과 입력 검증 | PASS |
+| 업무 범위 외 질문 검증 | PASS |
+
+AI Agent는 조회 및 출고 사전 검증 기능만 수행하며 실제 출고 확정이나 업무 데이터 변경은 수행하지 않습니다.
+
+기존 Spring Boot 업무 로직과 Oracle DB 구조를 유지하면서 AI Agent의 질문 분석, 데이터 조회 및 답변 생성 역할을 분리했습니다.

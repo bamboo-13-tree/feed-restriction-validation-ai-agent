@@ -96,13 +96,22 @@ export const chatWithAi = (businessId, question) =>
 
 export const getApiErrorMessage = (error) => {
   const message = error?.response?.data?.message
+  const detail = error?.response?.data?.detail
 
   if (typeof message === 'string' && message.trim() !== '') {
     return message
   }
 
+  if (typeof detail === 'string' && detail.trim() !== '') {
+    return detail
+  }
+
   if (error?.response) {
     return `요청 처리에 실패했습니다. (HTTP ${error.response.status})`
+  }
+
+  if (error?.config?.baseURL === aiApi.defaults.baseURL) {
+    return 'Python AI Agent 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'
   }
 
   return '백엔드 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'

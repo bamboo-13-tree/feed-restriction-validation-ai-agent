@@ -47,3 +47,20 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Temporary files
+tmp/
+temp/
+*.pid
+
+# OS
+.DS_Store
+Thumbs.db

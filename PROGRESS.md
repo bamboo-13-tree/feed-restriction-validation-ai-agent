@@ -1,5 +1,69 @@
 # 프로젝트 진행 현황
 
+## 16단계 — 2026-12-03 Python AI 전환 후 최종 마무리
+
+- 상태: **완료 승인 대기**
+- Codex 중단 지점부터 재개했으며, 이미 실제 PASS한 Transaction Rollback과 Lot 만료일 경계 테스트는 재실행하지 않았다.
+- 기존 Spring Boot + Ollama AI 테스트 기록은 당시 결과로 보존하고, 현재 Python + Ollama 구조를 별도로 최종 검증했다.
+
+### 현재 최종 AI 구조
+
+- 실행 파일·Framework: `ai-agent/main.py`, Python FastAPI + Uvicorn, 포트 8000
+- Action·업무 처리: `action_service.py`의 조회 전용 Action 8개
+- 데이터 연동: `spring_service.py`가 Spring Boot 8088의 기존 업무 API를 호출하고 Spring Boot가 Oracle을 조회
+- Ollama 연동: `ollama_service.py`가 `http://localhost:11434/api/chat`의 `gemma3:4b` 호출
+- Frontend 연동: `frontend/src/api/api.js`가 FastAPI `http://localhost:8000/chat` 직접 호출
+- 기존 Spring Boot AI Java 소스와 `/api/ai` Endpoint는 현재 최종 소스에 남아 있지 않다.
+
+### Python AI 최종 회귀
+
+- 단순 상품 질문: HTTP 200, `GET_PRODUCTS`, 사업자 1 상품 3건과 상품 코드 일치 — PASS
+- 재고 질문: HTTP 200, `GET_STOCK_BALANCES`, Lot 2816 가용 재고 12967.33 포함 실제 Oracle 값 일치 — PASS
+- 출고 질문: HTTP 200, `GET_SHIPMENT`, 출고 40003·주문 27408·READY 일치 — PASS
+- 복합 출고 품목 질문: HTTP 200, `GET_SHIPMENT_ITEMS`, 상품 12·Lot 2816·수량 4813.341 일치 — PASS
+- 범위 외 날씨 질문: HTTP 200, Action null, result null, 조회 전용 지원 범위 안내 — PASS
+- 사업자 2에서 사업자 1 출고 40003 조회: Spring Boot 범위 검증을 FastAPI가 HTTP 409 안전 메시지로 전달, 데이터 미노출 — PASS
+- 결과: **6/6 PASS**
+
+### 이번 최종 회귀에서 발견·수정한 오류
+
+- Spring Boot의 사업자 범위 오류가 Python `requests` 예외로 전파될 때 FastAPI가 HTTP 500 빈 응답을 반환하는 오류를 확인했다.
+- `ai-agent/main.py`에서 안전한 백엔드 4xx 상태·메시지를 유지하고, 통신·5xx 오류는 내부 정보를 숨긴 HTTP 502로 처리하도록 최소 수정했다.
+- Ollama가 상품의 `product_code`를 Lot ID처럼 잘못 표현한 사례를 확인했다.
+- `ai-agent/action_service.py`의 기존 답변 규칙에 상품 코드·Lot·가용 재고 필드 혼동 금지 규칙만 추가했고, 동일 상품 질문 재검증에서 정확한 상품 코드 표를 확인했다.
+
+### Frontend ↔ Python AI 실제 브라우저 검증
+
+- 사업자 1 선택, AI 업무 지원 화면 진입, 재고 질문 전송, 답변 생성 중 상태, 최종 답변 표시를 실제 브라우저에서 확인했다.
+- 화면에 `GET_STOCK_BALANCES`와 Lot별 Oracle 가용 재고가 정확히 표시됐다.
+- 브라우저 Console error·warning: 0건
+- 결과: **PASS**
+
+### Oracle 최종 무결성·대상 상태
+
+- C 항목 종료 시 동일 직렬화 방식으로 생성한 최종 스냅샷 SHA-256: `03F62E84F639C8753706AE5E4BA25DF0EDE988421F2A90936D7D3FA2A6F7969B`
+- 기준 SHA-256과 정확히 일치한다.
+- 최종 직접 SELECT 행 수: BUSINESSES 3, PRODUCTS 9, LOTS 15, ORDERS 17, ORDER_ITEMS 17, SHIPMENTS 17, SHIPMENT_ITEMS 17, STOCK_MOVEMENTS 23, V_STOCK_BALANCES 15
+- Lot 2816: 사업자 1, 상품 12, `2027-11-26`, AVAILABLE, 제한 사유 NULL, 가용 재고 12967.33
+- Shipment 40003 READY·confirmed_at NULL, Order 27408 READY
+- StockMovement 23건, Shipment 40003 테스트 OUT 0건
+- Rollback Probe 운영 소스 파일: 0건
+
+### 최종 Build·업무 회귀
+
+- Backend `gradlew clean build`: PASS, WAR 생성 PASS, `compileTestJava`·`test` NO-SOURCE
+- Frontend `npm run build`: PASS
+- Python 전체 모듈 compile/import: PASS, FastAPI 실행·health·Ollama 실제 응답 PASS
+- 대표 업무 API: 사업자·상품·Lot·재고·출고·출고 사전 검증 **6/6 PASS**
+- Backend 8088, Frontend 5174, Python AI 8000, Ollama 11434, Oracle 1521 정상
+
+### 16단계 최종 판정
+
+- A 항목 PASS, B 항목 3건 N/A 근거 유지, C 항목 2건 실제 PASS
+- 필수 FAIL 0건, 필수 미검증 0건
+- 상태는 사용자 최종 승인 전이므로 **완료 승인 대기**이며 `완료`로 표시하지 않는다.
+- GitHub commit/push와 17단계는 진행하지 않았다.
+
 ## 16단계 — C 항목 2건 추가 승인 및 최종 완료 검증
 
 - 상태: **완료 승인 대기**
@@ -362,3 +426,172 @@
 - 16-1~16-9 필수 검증 PASS, 남은 필수 오류 및 필수 미검증 항목 없음
 - 영구 자동화 테스트는 기존 지침대로 추가하지 않았으며 Gradle `test NO-SOURCE`는 선택적 개선 항목으로 유지
 - 16단계 작업은 완료됐으며 사용자 완료 승인 전까지 17단계로 진행하지 않음
+
+## 17단계 — 최종 완료 및 GitHub 제출 정리
+
+- 최종 갱신일: 2026-12-03
+- 상태: **전체 작업 완료**
+- 16단계에서 미승인 상태였던 Transaction Rollback 및 Lot 만료일 경계 테스트를 실제 수행하여 모두 PASS 확인
+- 최종 통합 검증과 사용자 승인 완료
+- GitHub 제출용 저장소 분리 및 업로드 완료
+
+### 최종 시스템 구성
+
+- Frontend: React + Vite, 포트 5174
+- Backend: Spring Boot 4.1.2 + Java 21 + JPA(Hibernate), 포트 8088
+- Database: Oracle 26ai, 포트 1521
+- AI Agent: Python FastAPI + Uvicorn, 포트 8000
+- LLM: Ollama `gemma3:4b`, 포트 11434
+- 실제 원본 프로젝트 `C:\FinalProject\ayfinal`에는 Backend, Frontend, Python AI Agent가 통합된 상태로 유지
+- GitHub 제출 시 Spring Boot + React와 Python AI Agent만 별도 저장소로 분리
+
+### 최종 검증 결과
+
+- Transaction Rollback 실제 검증: PASS
+- Lot 만료일 어제/오늘/내일 경계 검증: 3/3 PASS
+- Python AI 회귀 검증: 6/6 PASS
+- Backend `gradlew clean build`: BUILD SUCCESSFUL
+- Backend WAR 생성: PASS
+- Gradle 자동 테스트: `test NO-SOURCE` — 자동 테스트 코드 없음
+- Frontend `npm run build`: PASS
+- Python 전체 모듈 compile/import: PASS
+- FastAPI 실행 및 Ollama 실제 응답: PASS
+- 브라우저 통합 검증: PASS
+- 브라우저 Console error: 0건
+
+### 최종 보완 사항
+
+- Ollama 비정상 응답의 오류 분류를 보완하여 안전한 HTTP 502 응답 처리
+- FastAPI 오류 응답의 `detail`을 Frontend에서 정상 처리하도록 보완
+- 객체 형태의 오류 상세 정보는 사용자 화면에 직접 노출하지 않도록 처리
+- `.gitignore`에 `.env`, 로그, 임시 파일, PID, OS 생성 파일 제외 규칙 보완
+- 최종 보완 과정에서 DB 구조 및 업무 데이터 변경 없음
+
+### Oracle 최종 상태
+
+- 최종 SHA-256: `03F62E84F639C8753706AE5E4BA25DF0EDE988421F2A90936D7D3FA2A6F7969B`
+- 테스트 시작 전 기준 SHA-256과 최종 SHA-256 일치
+- 8개 테이블 + 1개 View 데이터 원상 복구 확인
+- Shipment 40003: READY
+- Order 27408: READY
+- Lot 2816 가용 재고: 12967.33
+- 테스트용 OUT 및 임시 Rollback Probe 잔존 없음
+
+### GitHub 최종 제출 구조
+
+1. `spring-dept-management`
+    - Spring Framework 기반 Oracle DEPT 부서 관리 프로젝트
+
+2. `feed-restriction-validation-ai-agent`
+    - Python FastAPI + Ollama 기반 AI Agent
+    - Spring Boot 업무 API를 호출하는 조회 전용 AI Agent
+
+3. `feed-restriction-shipment-validation`
+    - 최종 프로젝트 Spring Boot Backend + React Frontend
+    - 담당 기능: 공급 제한 상품·Lot 관리 / 출고 확정 전 공급 제한 및 가용 재고 검증
+    - Python AI Agent 코드는 제출 구조상 별도 저장소로 분리
+
+- 개인 저장소 `together13`은 변경하지 않음
+- 잘못 생성되었던 `feed-inventory-ai-agent` 저장소 및 로컬 폴더는 삭제 완료
+- 기존 잘못된 최종 프로젝트 저장소명 `smart-feed-distribution-system` 참조 제거 완료
+- `feed-restriction-shipment-validation`의 Git remote를 최종 저장소로 수정 완료
+- README 저장소명 및 프로젝트 구조 수정 후 commit/push 완료
+- 최종 `git status`: `nothing to commit, working tree clean`
+
+### 최종 판정
+
+- 담당 CRUD 및 출고 검증 기능 구현 완료
+- Python AI Agent 전환 및 React 연동 완료
+- 실제 Transaction Rollback 및 날짜 경계 검증 완료
+- Backend / Frontend / Python AI / Oracle 통합 검증 완료
+- 테스트 과정에서 변경한 Oracle 데이터 원상 복구 완료
+- GitHub 제출용 3개 저장소 구성 완료
+- **최종 프로젝트 개발 및 통합 검증 완료**
+
+## 18단계 — 2026-12-07 최종 AI Agent 개선 및 시연
+
+- 상태: 최종 GitHub 반영 진행 중
+- 기존 Spring Boot 업무 로직 및 Oracle DB 구조 유지
+- 기존 GitHub 제출용 저장소 3개 구성 유지
+
+### Python AI Agent 최종 개선
+
+- Ollama 호출 방식을 질문당 2회에서 1회로 변경
+- Ollama는 사용자 질문 분석 및 Action 선택을 담당
+- 실제 데이터 조회 및 검증은 Spring Boot REST API에서 수행
+- Python Renderer에서 실제 API 응답 데이터를 기반으로 답변 생성
+- LLM의 데이터 재해석 과정에서 발생할 수 있는 상품 코드, Lot ID, 재고 수량 혼동 방지
+- 기존 조회 및 출고 사전 검증 Action 8개 유지
+- 출고 상세 조회와 출고 사전 검증의 Action 분류 기준 보완
+- Ollama JSON 응답 구조 및 자료형 검증 강화
+- 비정상 Ollama 응답에 대한 HTTP 502 오류 처리
+- Action 분석, Spring API 호출, 답변 구성 단계별 로그 추가
+- Oracle 직접 접근 및 LLM SQL 생성·실행 금지 원칙 유지
+
+### Frontend 최종 개선
+
+- 추천 질문을 상품, Lot, 가용 재고, 재고 이동 내역으로 구성
+- 추천 질문 선택 시 입력창에 질문 설정
+- 이전 답변 누적 대신 최신 질문과 답변만 표시
+- 질문 입력값 500자 제한
+- 500자 초과 입력 시 오류 메시지 표시
+- FastAPI detail 오류 메시지 처리
+- Spring Boot와 Python AI Agent 연결 실패 메시지 구분
+
+### Backend 주석 작업
+
+- DTO 10개 클래스 주석 추가
+- Repository 8개 인터페이스 주석 추가
+- BusinessService 클래스 주석 추가
+- 총 19개 Java 파일 변경
+- 검토된 변경 범위에서 기존 Java 업무 로직 변경 없음
+
+### AI Agent 최종 시연 검증
+
+| Action | 결과 |
+| --- | --- |
+| GET_PRODUCTS | PASS |
+| GET_LOTS | PASS |
+| GET_STOCK_BALANCES | PASS |
+| GET_STOCK_MOVEMENTS | PASS |
+| GET_SHIPMENTS | PASS |
+| GET_SHIPMENT | PASS |
+| GET_SHIPMENT_ITEMS | PASS |
+| VALIDATE_SHIPMENT | PASS |
+
+- AI Action 시연 결과: 8/8 PASS
+- 빈 질문 입력 검증: PASS
+- 500자 입력 검증: PASS
+- 501자 초과 입력 검증: PASS
+- 업무 범위 외 질문 검증: PASS
+- AI_ONLY 자동 시연 완료
+- 출고 40003 사전 검증 결과 확인
+- AI Agent를 통한 실제 출고 확정 및 업무 데이터 변경 없음
+
+### 시연 영상 제작
+
+- 일반 기능 1~28번 시연 녹화 완료
+- AI Agent 29번 시연 녹화 완료
+- AI Agent 최종 녹화 파일: 2026-12-07 15-34-50.mp4
+- AI Agent 녹화 해상도: 1920x1080, 30fps
+- 최종 영상 편집 및 병합: 예정
+- 병합된 최종 영상 검토: 예정
+
+### GitHub 최종 반영 계획
+
+- spring-dept-management: 기존 제출 상태 유지
+- feed-restriction-validation-ai-agent: Backend + Frontend + Python AI Agent 통합 구성 유지
+- feed-restriction-shipment-validation: Backend + Frontend 제출 구성 유지
+- 기존 Git remote 및 커밋 이력 유지
+- demo-automation 프로젝트는 별도 로컬 프로젝트로 유지하고 GitHub 제출에서 제외
+- 최신 GitHub 반영 및 검증 후 ZIP 백업 신규 생성 예정
+
+### 최종 변경 코드 검토
+
+- 기존 Git 추적 변경 파일 26개 검토 완료
+- Backend 변경 코드 19개 파일 검토 완료
+- Python AI Agent 변경 코드 3개 파일 검토 완료
+- Frontend 변경 코드 2개 파일 검토 완료
+- .gitignore 및 PROGRESS.md 검토 완료
+- 이번 GitHub 반영 준비 과정에서는 신규 통합 테스트 및 자동 시연을 재실행하지 않음
+- Oracle DB 구조 및 데이터 변경 작업을 수행하지 않음
